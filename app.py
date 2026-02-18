@@ -2,10 +2,12 @@
 from flask import Flask, jsonify
 from flask_sqlalchemy import SQLAlchemy
 from flask_jwt_extended import JWTManager
+from flask import request, render_template
 from flask_cors import CORS
 from config import config
 from utils.logger import setup_logger
 import os
+from web import web_bp
 
 # Initialize extensions
 db = SQLAlchemy()
@@ -39,6 +41,9 @@ def create_app(config_name=None):
     app.register_blueprint(students_bp)
     app.register_blueprint(attendance_bp)
     app.register_blueprint(admin_bp)
+
+    # ✅ Web pages blueprint (HTML)
+    app.register_blueprint(web_bp)
     
     # Error handlers
     @app.errorhandler(400)
@@ -51,7 +56,9 @@ def create_app(config_name=None):
     
     @app.errorhandler(404)
     def not_found(error):
-        return jsonify({'error': 'Resource not found'}), 404
+        if request.path.startswith("/api/"):
+            return jsonify({"error": "Resource not found"}), 404
+        return render_template("errors/404.html"), 404
     
     @app.errorhandler(500)
     def internal_error(error):

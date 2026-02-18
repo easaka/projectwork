@@ -1,0 +1,341 @@
+{% extends "layout.html" %}
+{% set title = "Students Directory" %}
+{% block content %}
+
+<div class="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm">
+  <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+    <div>
+      <div class="text-sm font-semibold">Registered Students</div>
+      <div class="text-sm text-slate-600 mt-1">
+        Grouped by <span class="font-semibold">Faculty → Level</span> to avoid mixing data.
+      </div>
+      <div class="text-xs text-slate-500 mt-2">
+        Frontend-only demo: replace the JS dataset with backend data later.
+      </div>
+    </div>
+
+    <div class="flex flex-col sm:flex-row gap-2 w-full lg:w-auto">
+      <input id="searchBox"
+             class="rounded-xl border border-slate-200 px-4 py-2 text-sm w-full sm:w-72 focus:outline-none focus:ring-2 focus:ring-brand-600/30"
+             placeholder="Search name / index / programme">
+      <button id="btnExport"
+              class="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold hover:bg-slate-50 w-full sm:w-auto">
+        Export CSV
+      </button>
+    </div>
+  </div>
+
+  <!-- Controls (sort + quick filter only) -->
+  <div class="mt-5 grid grid-cols-1 md:grid-cols-2 gap-3">
+    <div class="rounded-2xl border border-slate-200 p-4">
+      <div class="text-xs text-slate-500">Sort</div>
+      <select id="sortBy"
+              class="mt-2 w-full rounded-xl border border-slate-200 px-4 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-brand-600/30">
+        <option value="name">Name (A–Z)</option>
+        <option value="index">Index Number</option>
+        <option value="programme">Programme</option>
+      </select>
+    </div>
+
+    <div class="rounded-2xl border border-slate-200 p-4">
+      <div class="text-xs text-slate-500">Quick Filter (Level)</div>
+      <div class="mt-2 flex flex-wrap gap-2">
+        <button type="button" data-filter="all"
+                class="filterBtn px-3 py-2 rounded-xl border border-slate-200 text-sm hover:bg-slate-50">
+          All
+        </button>
+        <button type="button" data-filter="100"
+                class="filterBtn px-3 py-2 rounded-xl border border-slate-200 text-sm hover:bg-slate-50">
+          100
+        </button>
+        <button type="button" data-filter="200"
+                class="filterBtn px-3 py-2 rounded-xl border border-slate-200 text-sm hover:bg-slate-50">
+          200
+        </button>
+        <button type="button" data-filter="300"
+                class="filterBtn px-3 py-2 rounded-xl border border-slate-200 text-sm hover:bg-slate-50">
+          300
+        </button>
+        <button type="button" data-filter="400"
+                class="filterBtn px-3 py-2 rounded-xl border border-slate-200 text-sm hover:bg-slate-50">
+          400
+        </button>
+        <button type="button" data-filter="500"
+                class="filterBtn px-3 py-2 rounded-xl border border-slate-200 text-sm hover:bg-slate-50">
+          500
+        </button>
+        <button type="button" data-filter="600"
+                class="filterBtn px-3 py-2 rounded-xl border border-slate-200 text-sm hover:bg-slate-50">
+          600
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Summary -->
+  <div class="mt-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+    <div class="text-sm text-slate-600">
+      Showing <span class="font-semibold" id="countShown">0</span> students
+    </div>
+    <div class="text-xs text-slate-500">
+      Tip: Open a faculty, then pick a level to see only that level’s students.
+    </div>
+  </div>
+
+  <!-- Grouped List -->
+  <div class="mt-4 space-y-3" id="groupsRoot"></div>
+</div>
+
+<script>
+  // ==========================================================
+  // DEMO DATA (replace with backend later)
+  // Each student should have: name, index, level, faculty, programme
+  // ==========================================================
+  const students = [
+    { name: "Asare Ophielia", index: "10300087", level: "400", faculty: "Faculty of IT & Communication Studies", programme: "BSc IT Management" },
+    { name: "Tetteh Darpoh Lemuel", index: "10298741", level: "400", faculty: "Faculty of IT & Communication Studies", programme: "BSc IT Management" },
+    { name: "Abena Ofori", index: "20300001", level: "200", faculty: "Faculty of Management Studies", programme: "BBA Accounting" },
+    { name: "Kwaku Bonsu", index: "20300009", level: "200", faculty: "Faculty of Management Studies", programme: "BBA Accounting" },
+    { name: "Nana Serwaa", index: "20300033", level: "200", faculty: "Faculty of Management Studies", programme: "BBA Marketing" },
+    { name: "Michael Adom", index: "30300005", level: "300", faculty: "Faculty of Social Sciences", programme: "BA Public Administration" },
+    { name: "Priscilla Nyame", index: "30300018", level: "300", faculty: "Faculty of Social Sciences", programme: "BA Public Administration" },
+    { name: "David Quaye", index: "30300027", level: "300", faculty: "Faculty of IT & Communication Studies", programme: "BSc Computer Science" },
+    { name: "Rita Aidoo", index: "10300222", level: "100", faculty: "Faculty of IT & Communication Studies", programme: "BSc Information Security" },
+  ];
+
+  // ==========================================================
+  // STATE
+  // ==========================================================
+  let activeLevelFilter = "all";
+  const groupsRoot = document.getElementById("groupsRoot");
+  const sortBy = document.getElementById("sortBy");
+  const searchBox = document.getElementById("searchBox");
+  const countShown = document.getElementById("countShown");
+  const btnExport = document.getElementById("btnExport");
+
+  function escapeHtml(str) {
+    return String(str)
+      .replaceAll("&", "&amp;")
+      .replaceAll("<", "&lt;")
+      .replaceAll(">", "&gt;")
+      .replaceAll('"', "&quot;")
+      .replaceAll("'", "&#039;");
+  }
+
+  function normalize(s) {
+    return (s || "").toString().toLowerCase().trim();
+  }
+
+  function applyFilters(data) {
+    const q = normalize(searchBox.value);
+
+    return data.filter(st => {
+      if (activeLevelFilter !== "all" && st.level !== activeLevelFilter) return false;
+      if (!q) return true;
+
+      const hay = [st.name, st.index, st.programme, st.faculty, st.level]
+        .map(normalize).join(" | ");
+      return hay.includes(q);
+    });
+  }
+
+  function applySort(data) {
+    const key = sortBy.value;
+    const sorted = [...data];
+
+    sorted.sort((a, b) => {
+      if (key === "index") return String(a.index).localeCompare(String(b.index));
+      if (key === "programme") return String(a.programme).localeCompare(String(b.programme));
+      return String(a.name).localeCompare(String(b.name));
+    });
+
+    return sorted;
+  }
+
+  // ==========================================================
+  // NESTED GROUPING: Faculty -> Level -> Students
+  // ==========================================================
+  function groupByFacultyThenLevel(data) {
+    // faculty -> level -> []
+    const map = new Map();
+
+    for (const st of data) {
+      const faculty = st.faculty || "Unknown Faculty";
+      const level = st.level || "Unknown Level";
+
+      if (!map.has(faculty)) map.set(faculty, new Map());
+      const levelMap = map.get(faculty);
+
+      if (!levelMap.has(level)) levelMap.set(level, []);
+      levelMap.get(level).push(st);
+    }
+
+    // Sort faculties alphabetically
+    const faculties = Array.from(map.keys()).sort((a,b) => String(a).localeCompare(String(b)));
+
+    // Build structure
+    return faculties.map(fac => {
+      const levelMap = map.get(fac);
+      // sort levels numerically where possible
+      const levels = Array.from(levelMap.keys()).sort((a,b) => Number(a) - Number(b));
+      return {
+        faculty: fac,
+        levels: levels.map(lvl => ({
+          level: lvl,
+          items: levelMap.get(lvl)
+        }))
+      };
+    });
+  }
+
+  function render() {
+    const filtered = applyFilters(students);
+    const sorted = applySort(filtered);
+    const grouped = groupByFacultyThenLevel(sorted);
+
+    countShown.textContent = String(sorted.length);
+    groupsRoot.innerHTML = "";
+
+    if (sorted.length === 0) {
+      groupsRoot.innerHTML = `
+        <div class="rounded-2xl border border-slate-200 bg-slate-50 p-6 text-slate-600">
+          No students match your filters.
+        </div>
+      `;
+      return;
+    }
+
+    grouped.forEach((facGroup, i) => {
+      const facOpen = i === 0 ? "open" : "";
+
+      const facultyHtml = `
+        <details class="rounded-2xl border border-slate-200 overflow-hidden" ${facOpen}>
+          <summary class="cursor-pointer select-none bg-slate-50 px-5 py-4 flex items-center justify-between">
+            <div class="min-w-0">
+              <div class="text-sm font-semibold truncate">${escapeHtml(facGroup.faculty)}</div>
+              <div class="text-xs text-slate-500 mt-1">${facGroup.levels.reduce((acc,l)=>acc+l.items.length,0)} student(s)</div>
+            </div>
+            <div class="text-xs text-slate-500">Expand</div>
+          </summary>
+
+          <div class="p-4 space-y-3" id="fac-${i}"></div>
+        </details>
+      `;
+
+      groupsRoot.insertAdjacentHTML("beforeend", facultyHtml);
+
+      const facWrap = document.getElementById(`fac-${i}`);
+
+      facGroup.levels.forEach((lvlGroup, j) => {
+        const lvlOpen = (i === 0 && j === 0) ? "open" : "";
+
+        const levelHtml = `
+          <details class="rounded-2xl border border-slate-200 overflow-hidden" ${lvlOpen}>
+            <summary class="cursor-pointer select-none px-4 py-3 flex items-center justify-between hover:bg-slate-50">
+              <div class="min-w-0">
+                <div class="text-sm font-semibold truncate">Level ${escapeHtml(lvlGroup.level)}</div>
+                <div class="text-xs text-slate-500 mt-1">${lvlGroup.items.length} student(s)</div>
+              </div>
+              <div class="text-xs text-slate-500">Open</div>
+            </summary>
+
+            <div class="p-4">
+              <!-- Mobile cards -->
+              <div class="grid grid-cols-1 sm:hidden gap-3">
+                ${lvlGroup.items.map(st => `
+                  <div class="rounded-2xl border border-slate-200 p-4">
+                    <div class="flex items-center justify-between gap-3">
+                      <div class="text-sm font-semibold">${escapeHtml(st.name)}</div>
+                      <div class="text-xs px-2 py-1 rounded-full bg-slate-100 text-slate-700">Level ${escapeHtml(st.level)}</div>
+                    </div>
+                    <div class="mt-2 text-xs text-slate-500 space-y-1">
+                      <div><span class="text-slate-400">Index:</span> ${escapeHtml(st.index)}</div>
+                      <div><span class="text-slate-400">Programme:</span> ${escapeHtml(st.programme)}</div>
+                    </div>
+                  </div>
+                `).join("")}
+              </div>
+
+              <!-- Desktop table -->
+              <div class="hidden sm:block overflow-x-auto rounded-xl border border-slate-200">
+                <table class="w-full text-sm">
+                  <thead class="bg-white text-slate-500 border-b">
+                    <tr>
+                      <th class="text-left py-3 px-3">Student</th>
+                      <th class="text-left py-3 px-3">Index No.</th>
+                      <th class="text-left py-3 px-3">Programme</th>
+                      <th class="text-left py-3 px-3 whitespace-nowrap">Level</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y bg-white">
+                    ${lvlGroup.items.map(st => `
+                      <tr class="hover:bg-slate-50">
+                        <td class="py-3 px-3">${escapeHtml(st.name)}</td>
+                        <td class="py-3 px-3 whitespace-nowrap">${escapeHtml(st.index)}</td>
+                        <td class="py-3 px-3">${escapeHtml(st.programme)}</td>
+                        <td class="py-3 px-3 whitespace-nowrap">
+                          <span class="px-2 py-1 rounded-full text-xs bg-slate-100 text-slate-700">
+                            ${escapeHtml(st.level)}
+                          </span>
+                        </td>
+                      </tr>
+                    `).join("")}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </details>
+        `;
+
+        facWrap.insertAdjacentHTML("beforeend", levelHtml);
+      });
+    });
+  }
+
+  // Quick filter buttons
+  document.querySelectorAll(".filterBtn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      activeLevelFilter = btn.dataset.filter;
+
+      document.querySelectorAll(".filterBtn").forEach(b => {
+        b.classList.remove("bg-slate-900","text-white","border-slate-900");
+      });
+      btn.classList.add("bg-slate-900","text-white","border-slate-900");
+
+      render();
+    });
+  });
+
+  // Controls
+  sortBy.addEventListener("change", render);
+  searchBox.addEventListener("input", render);
+
+  // Export CSV (current filtered set)
+  btnExport.addEventListener("click", () => {
+    const filtered = applySort(applyFilters(students));
+    const header = ["Name","Index","Level","Faculty/College","Programme"];
+    const rows = filtered.map(st => [st.name, st.index, st.level, st.faculty, st.programme]);
+
+    const csv = [header, ...rows]
+      .map(arr => arr.map(v => `"${String(v).replace(/"/g,'""')}"`).join(","))
+      .join("\n");
+
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "students_directory.csv";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  });
+
+  // Initial render
+  // Set "All" filter active styling by default
+  document.querySelector('.filterBtn[data-filter="all"]')?.classList.add("bg-slate-900","text-white","border-slate-900");
+  render();
+</script>
+
+{% endblock %}

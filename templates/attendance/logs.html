@@ -1,0 +1,419 @@
+{% extends "layout.html" %}
+{% set title = "Attendance Logs" %}
+{% block content %}
+
+<div class="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm">
+  <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+    <div>
+      <div class="text-sm font-semibold">Attendance Records</div>
+      <div class="text-sm text-slate-600 mt-1">
+        Grouped by day → session. Includes Verified, Failed, and Not Verified.
+      </div>
+      <div class="text-xs text-slate-500 mt-2">
+        Frontend-only demo: data below is simulated until backend integration is done.
+      </div>
+    </div>
+
+    <!-- Date range filter (frontend only) -->
+    <div class="flex flex-col sm:flex-row gap-2 w-full md:w-auto">
+      <input id="fromDate" type="date" class="rounded-xl border border-slate-200 px-4 py-2 text-sm w-full sm:w-auto">
+      <input id="toDate" type="date" class="rounded-xl border border-slate-200 px-4 py-2 text-sm w-full sm:w-auto">
+      <button id="btnApplyRange"
+              class="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold hover:bg-slate-50 w-full sm:w-auto">
+        Apply
+      </button>
+    </div>
+  </div>
+
+  <div class="mt-6 space-y-3" id="groupsRoot"></div>
+</div>
+
+<script>
+  // ==========================================================
+  // FRONTEND-ONLY DEMO DATA
+  // Replace this with backend data later.
+  // ==========================================================
+  // Structure:
+  // sessions: { id, date(YYYY-MM-DD), course, time, venue }
+  // registered: { sessionId: [ {studentId, name, index}, ... ] }
+  // attempts/logs: { sessionId: [ {studentId, status("Verified"/"Failed"), time("HH:MM:SS")}, ... ] }
+
+  const demo = {
+    sessions: [
+      { id: "S1", date: "2026-02-18", course: "MAT101", time: "09:00", venue: "Main Hall" },
+      { id: "S2", date: "2026-02-18", course: "ENG201", time: "13:00", venue: "Lab 2" },
+      { id: "S3", date: "2026-02-17", course: "CSC110", time: "10:30", venue: "Room B1" },
+    ],
+    registered: {
+      "S1": [
+        { studentId: "A1", name: "Ama Mensah", index: "10300087" },
+        { studentId: "A2", name: "Kojo Asare", index: "10300012" },
+        { studentId: "A3", name: "Esi Owusu", index: "10300111" },
+        { studentId: "A4", name: "Yaw Boateng", index: "10300222" },
+      ],
+      "S2": [
+        { studentId: "B1", name: "Abena Ofori", index: "20300001" },
+        { studentId: "B2", name: "Kwaku Bonsu", index: "20300009" },
+        { studentId: "B3", name: "Nana Serwaa", index: "20300033" },
+      ],
+      "S3": [
+        { studentId: "C1", name: "Michael Adom", index: "30300005" },
+        { studentId: "C2", name: "Priscilla Nyame", index: "30300018" },
+        { studentId: "C3", name: "David Quaye", index: "30300027" },
+        { studentId: "C4", name: "Rita Aidoo", index: "30300031" },
+      ]
+    },
+    logs: {
+      "S1": [
+        { studentId: "A1", status: "Verified", time: "09:12:10" },
+        { studentId: "A2", status: "Failed",   time: "09:15:44" },
+        // A3 Not Verified (no log)
+        { studentId: "A4", status: "Verified", time: "09:22:01" },
+      ],
+      "S2": [
+        { studentId: "B1", status: "Verified", time: "13:05:11" },
+        // B2 Not Verified
+        { studentId: "B3", status: "Failed",   time: "13:18:29" },
+      ],
+      "S3": [
+        { studentId: "C2", status: "Verified", time: "10:41:07" },
+        { studentId: "C3", status: "Failed",   time: "10:45:55" },
+        // C1 Not Verified
+        // C4 Not Verified
+      ]
+    }
+  };
+
+  // ==========================================================
+  // HELPERS
+  // ==========================================================
+  const groupsRoot = document.getElementById("groupsRoot");
+  const fromDateEl = document.getElementById("fromDate");
+  const toDateEl = document.getElementById("toDate");
+  const btnApplyRange = document.getElementById("btnApplyRange");
+
+  function todayISO() {
+    const d = new Date();
+    const yyyy = d.getFullYear();
+    const mm = String(d.getMonth() + 1).padStart(2, "0");
+    const dd = String(d.getDate()).padStart(2, "0");
+    return `${yyyy}-${mm}-${dd}`;
+  }
+
+  function addDaysISO(iso, days) {
+    const d = new Date(iso + "T00:00:00");
+    d.setDate(d.getDate() + days);
+    const yyyy = d.getFullYear();
+    const mm = String(d.getMonth() + 1).padStart(2, "0");
+    const dd = String(d.getDate()).padStart(2, "0");
+    return `${yyyy}-${mm}-${dd}`;
+  }
+
+  function prettyDate(iso) {
+    const d = new Date(iso + "T00:00:00");
+    return d.toLocaleDateString(undefined, { weekday: "long", year: "numeric", month: "short", day: "2-digit" });
+  }
+
+  function sessionLabel(s) {
+    return `${s.course} (${s.time}) - ${s.venue}`;
+  }
+
+  function escapeHtml(str) {
+    return String(str)
+      .replaceAll("&", "&amp;")
+      .replaceAll("<", "&lt;")
+      .replaceAll(">", "&gt;")
+      .replaceAll('"', "&quot;")
+      .replaceAll("'", "&#039;");
+  }
+
+  function computeRoster(sessionId) {
+    const reg = demo.registered[sessionId] || [];
+    const logs = demo.logs[sessionId] || [];
+
+    // Latest attempt per student
+    const latest = new Map();
+    // If times exist, sort desc by time
+    const sorted = [...logs].sort((a,b) => (a.time < b.time ? 1 : -1));
+    for (const l of sorted) {
+      if (!latest.has(l.studentId)) latest.set(l.studentId, l);
+    }
+
+    const roster = [];
+    const counts = { registered: 0, verified: 0, failed: 0, not_verified: 0 };
+
+    for (const st of reg) {
+      counts.registered += 1;
+      const attempt = latest.get(st.studentId);
+
+      let status = "Not Verified";
+      let time = "—";
+      if (attempt) {
+        status = attempt.status === "Verified" ? "Verified" : "Failed";
+        time = attempt.time || "—";
+      }
+
+      if (status === "Verified") counts.verified += 1;
+      else if (status === "Failed") counts.failed += 1;
+      else counts.not_verified += 1;
+
+      roster.push({
+        time,
+        name: st.name,
+        index: st.index,
+        course: "", // can be filled from session if you want in table
+        status
+      });
+    }
+
+    // Sort: Verified -> Failed -> Not Verified, then name
+    const order = { "Verified": 0, "Failed": 1, "Not Verified": 2 };
+    roster.sort((a,b) => {
+      const oa = order[a.status] ?? 9;
+      const ob = order[b.status] ?? 9;
+      if (oa !== ob) return oa - ob;
+      return a.name.localeCompare(b.name);
+    });
+
+    return { roster, counts };
+  }
+
+  function withinRange(dateIso, fromIso, toIso) {
+    return dateIso >= fromIso && dateIso <= toIso;
+  }
+
+  // ==========================================================
+  // RENDER
+  // ==========================================================
+  function render(fromIso, toIso) {
+    groupsRoot.innerHTML = "";
+
+    // Filter sessions by range
+    const sessions = demo.sessions
+      .filter(s => withinRange(s.date, fromIso, toIso))
+      .sort((a,b) => (a.date !== b.date ? (a.date < b.date ? 1 : -1) : (a.time > b.time ? 1 : -1)));
+
+    // Group sessions by day
+    const byDay = new Map();
+    for (const s of sessions) {
+      if (!byDay.has(s.date)) byDay.set(s.date, []);
+      byDay.get(s.date).push(s);
+    }
+
+    if (byDay.size === 0) {
+      groupsRoot.innerHTML = `
+        <div class="rounded-2xl border border-slate-200 bg-slate-50 p-6 text-slate-600">
+          No sessions found for the selected date range.
+        </div>
+      `;
+      return;
+    }
+
+    // Render days (newest first)
+    const days = Array.from(byDay.keys()).sort((a,b) => a < b ? 1 : -1);
+
+    for (let di = 0; di < days.length; di++) {
+      const dayIso = days[di];
+      const daySessions = byDay.get(dayIso);
+
+      const dayId = `day-${dayIso}`;
+      const dayOpen = di === 0 ? "open" : "";
+
+      const dayHtml = `
+        <details class="rounded-2xl border border-slate-200 overflow-hidden" ${dayOpen} id="${dayId}">
+          <summary class="cursor-pointer select-none bg-slate-50 px-5 py-4 flex items-center justify-between">
+            <div>
+              <div class="text-sm font-semibold">${escapeHtml(prettyDate(dayIso))}</div>
+              <div class="text-xs text-slate-500 mt-1">${daySessions.length} session(s)</div>
+            </div>
+            <div class="text-xs text-slate-500">Click to expand</div>
+          </summary>
+          <div class="p-5 space-y-3" id="sessions-${dayIso}"></div>
+        </details>
+      `;
+
+      groupsRoot.insertAdjacentHTML("beforeend", dayHtml);
+
+      const dayContainer = document.getElementById(`sessions-${dayIso}`);
+
+      for (const s of daySessions) {
+        const { roster, counts } = computeRoster(s.id);
+
+        const sessionId = s.id;
+        const panelId = `roster-${sessionId}`;
+
+        const sessionHtml = `
+          <details class="rounded-2xl border border-slate-200 overflow-hidden">
+            <summary class="cursor-pointer select-none px-4 py-3 flex items-start justify-between gap-4 hover:bg-slate-50">
+              <div class="min-w-0">
+                <div class="text-sm font-semibold truncate">${escapeHtml(sessionLabel(s))}</div>
+                <div class="mt-2 flex flex-wrap gap-2 text-xs">
+                  <span class="px-2 py-1 rounded-full bg-slate-100 text-slate-700">Registered: ${counts.registered}</span>
+                  <span class="px-2 py-1 rounded-full bg-emerald-50 text-emerald-700">Verified: ${counts.verified}</span>
+                  <span class="px-2 py-1 rounded-full bg-rose-50 text-rose-700">Failed: ${counts.failed}</span>
+                  <span class="px-2 py-1 rounded-full bg-amber-50 text-amber-700">Not Verified: ${counts.not_verified}</span>
+                </div>
+              </div>
+              <div class="text-xs text-slate-500 whitespace-nowrap">Open</div>
+            </summary>
+
+            <div class="p-4">
+              <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 mb-3">
+                <div class="flex flex-wrap gap-2">
+                  <button type="button" class="filter-btn px-3 py-2 rounded-xl border border-slate-200 text-sm hover:bg-slate-50"
+                          data-session="${sessionId}" data-filter="all">All</button>
+                  <button type="button" class="filter-btn px-3 py-2 rounded-xl border border-slate-200 text-sm hover:bg-slate-50"
+                          data-session="${sessionId}" data-filter="Verified">Verified</button>
+                  <button type="button" class="filter-btn px-3 py-2 rounded-xl border border-slate-200 text-sm hover:bg-slate-50"
+                          data-session="${sessionId}" data-filter="Failed">Failed</button>
+                  <button type="button" class="filter-btn px-3 py-2 rounded-xl border border-slate-200 text-sm hover:bg-slate-50"
+                          data-session="${sessionId}" data-filter="Not Verified">Not Verified</button>
+                </div>
+
+                <div class="flex flex-col sm:flex-row gap-2 w-full lg:w-auto">
+                  <input type="text"
+                         class="session-search rounded-xl border border-slate-200 px-4 py-2 text-sm w-full sm:w-72"
+                         placeholder="Search name / index"
+                         data-session="${sessionId}">
+                  <button type="button"
+                          class="export-btn rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold hover:bg-slate-50 w-full sm:w-auto"
+                          data-session="${sessionId}">
+                    Export CSV
+                  </button>
+                </div>
+              </div>
+
+              <div class="overflow-x-auto rounded-xl border border-slate-200">
+                <table class="w-full text-sm">
+                  <thead class="text-slate-500 border-b bg-white">
+                    <tr>
+                      <th class="text-left py-3 px-3">Time</th>
+                      <th class="text-left py-3 px-3">Student</th>
+                      <th class="text-left py-3 px-3">Index No.</th>
+                      <th class="text-left py-3 px-3">Course</th>
+                      <th class="text-left py-3 px-3">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y bg-white" id="${panelId}">
+                    ${roster.map(r => `
+                      <tr class="hover:bg-slate-50 roster-row" data-status="${escapeHtml(r.status)}">
+                        <td class="py-3 px-3 roster-time">${escapeHtml(r.time)}</td>
+                        <td class="py-3 px-3 roster-name">${escapeHtml(r.name)}</td>
+                        <td class="py-3 px-3 roster-index">${escapeHtml(r.index)}</td>
+                        <td class="py-3 px-3 roster-course">${escapeHtml(s.course)}</td>
+                        <td class="py-3 px-3 roster-status">
+                          ${r.status === "Verified"
+                            ? `<span class="px-2 py-1 rounded-full text-xs bg-emerald-50 text-emerald-700">Verified</span>`
+                            : r.status === "Failed"
+                              ? `<span class="px-2 py-1 rounded-full text-xs bg-rose-50 text-rose-700">Failed</span>`
+                              : `<span class="px-2 py-1 rounded-full text-xs bg-amber-50 text-amber-700">Not Verified</span>`
+                          }
+                        </td>
+                      </tr>
+                    `).join("")}
+                  </tbody>
+                </table>
+              </div>
+
+            </div>
+          </details>
+        `;
+
+        dayContainer.insertAdjacentHTML("beforeend", sessionHtml);
+      }
+    }
+
+    wireActions();
+  }
+
+  // ==========================================================
+  // ACTIONS: filter/search/export per session
+  // ==========================================================
+  function wireActions() {
+    // Filter buttons
+    document.querySelectorAll(".filter-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const sessionId = btn.dataset.session;
+        const filter = btn.dataset.filter;
+        const tbody = document.getElementById("roster-" + sessionId);
+        if (!tbody) return;
+
+        tbody.querySelectorAll(".roster-row").forEach(row => {
+          const st = row.dataset.status;
+          row.style.display = (filter === "all" || st === filter) ? "" : "none";
+        });
+      });
+    });
+
+    // Search inputs
+    document.querySelectorAll(".session-search").forEach(inp => {
+      inp.addEventListener("input", () => {
+        const sessionId = inp.dataset.session;
+        const tbody = document.getElementById("roster-" + sessionId);
+        if (!tbody) return;
+
+        const q = (inp.value || "").trim().toLowerCase();
+        tbody.querySelectorAll(".roster-row").forEach(row => {
+          const name = row.querySelector(".roster-name")?.textContent?.toLowerCase() || "";
+          const idx = row.querySelector(".roster-index")?.textContent?.toLowerCase() || "";
+          row.style.display = (name.includes(q) || idx.includes(q)) ? "" : "none";
+        });
+      });
+    });
+
+    // Export buttons
+    document.querySelectorAll(".export-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const sessionId = btn.dataset.session;
+        const tbody = document.getElementById("roster-" + sessionId);
+        if (!tbody) return;
+
+        const rows = Array.from(tbody.querySelectorAll(".roster-row"))
+          .filter(r => r.style.display !== "none");
+
+        const header = ["Time","Student","Index No.","Course","Status"];
+        const data = rows.map(r => ([
+          r.querySelector(".roster-time")?.textContent?.trim() || "",
+          r.querySelector(".roster-name")?.textContent?.trim() || "",
+          r.querySelector(".roster-index")?.textContent?.trim() || "",
+          r.querySelector(".roster-course")?.textContent?.trim() || "",
+          r.querySelector(".roster-status")?.innerText?.trim() || "",
+        ]));
+
+        const csv = [header, ...data]
+          .map(arr => arr.map(v => `"${String(v).replace(/"/g,'""')}"`).join(","))
+          .join("\n");
+
+        const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+        const url = URL.createObjectURL(blob);
+
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `attendance_${sessionId}.csv`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+      });
+    });
+  }
+
+  // ==========================================================
+  // INIT (default last 7 days using today's date as end)
+  // ==========================================================
+  const end = todayISO();
+  const start = addDaysISO(end, -6);
+
+  fromDateEl.value = start;
+  toDateEl.value = end;
+
+  render(fromDateEl.value, toDateEl.value);
+
+  btnApplyRange.addEventListener("click", () => {
+    const fromIso = fromDateEl.value || start;
+    const toIso = toDateEl.value || end;
+    render(fromIso, toIso);
+  });
+</script>
+
+{% endblock %}

@@ -1,0 +1,188 @@
+{% extends "layout.html" %}
+{% set title = "Add Invigilator" %}
+{% block content %}
+
+<div class="grid lg:grid-cols-3 gap-4">
+
+  <!-- Form -->
+  <div class="lg:col-span-2 bg-white border border-slate-200 rounded-2xl p-6 shadow-sm">
+    <div class="flex items-start justify-between gap-3">
+      <div>
+        <div class="text-sm font-semibold">Create Invigilator Account</div>
+        <div class="text-sm text-slate-600 mt-1">
+          Admin-only: create new invigilator login credentials.
+        </div>
+      </div>
+
+      <span id="statusBadge"
+            class="hidden px-3 py-2 rounded-full text-xs bg-slate-100 text-slate-700">
+        Ready
+      </span>
+    </div>
+
+    <form id="invForm" class="mt-5 grid md:grid-cols-2 gap-4" novalidate>
+      <div class="md:col-span-2">
+        <label class="text-sm font-medium">Full Name <span class="text-rose-600">*</span></label>
+        <input id="fullName" name="full_name" required
+               class="mt-1 w-full rounded-xl border border-slate-200 px-4 py-3 focus:outline-none focus:ring-2 focus:ring-brand-600/30"
+               placeholder="e.g. Nana Kofi Mensah">
+        <p class="mt-1 text-xs text-rose-600 hidden" id="errName">Full name is required.</p>
+      </div>
+
+      <div>
+        <label class="text-sm font-medium">Staff ID / Employee ID</label>
+        <input id="staffId" name="staff_id"
+               class="mt-1 w-full rounded-xl border border-slate-200 px-4 py-3 focus:outline-none focus:ring-2 focus:ring-brand-600/30"
+               placeholder="e.g. UPSA-INV-0091">
+      </div>
+
+      <div>
+        <label class="text-sm font-medium">Phone</label>
+        <input id="phone" name="phone"
+               class="mt-1 w-full rounded-xl border border-slate-200 px-4 py-3 focus:outline-none focus:ring-2 focus:ring-brand-600/30"
+               placeholder="024xxxxxxx">
+      </div>
+
+      <div class="md:col-span-2">
+        <label class="text-sm font-medium">Email (Username) <span class="text-rose-600">*</span></label>
+        <input id="email" name="email" type="email" required
+               class="mt-1 w-full rounded-xl border border-slate-200 px-4 py-3 focus:outline-none focus:ring-2 focus:ring-brand-600/30"
+               placeholder="invigilator@upsa.edu.gh">
+        <p class="mt-1 text-xs text-rose-600 hidden" id="errEmail">Valid email is required.</p>
+      </div>
+
+      <div>
+        <label class="text-sm font-medium">Password <span class="text-rose-600">*</span></label>
+        <input id="password" name="password" type="password" required minlength="8"
+               class="mt-1 w-full rounded-xl border border-slate-200 px-4 py-3 focus:outline-none focus:ring-2 focus:ring-brand-600/30"
+               placeholder="Min 8 characters">
+        <p class="mt-1 text-xs text-rose-600 hidden" id="errPass">Password must be at least 8 characters.</p>
+      </div>
+
+      <div>
+        <label class="text-sm font-medium">Confirm Password <span class="text-rose-600">*</span></label>
+        <input id="confirm" type="password" required minlength="8"
+               class="mt-1 w-full rounded-xl border border-slate-200 px-4 py-3 focus:outline-none focus:ring-2 focus:ring-brand-600/30"
+               placeholder="Re-enter password">
+        <p class="mt-1 text-xs text-rose-600 hidden" id="errConfirm">Passwords do not match.</p>
+      </div>
+
+      <div class="md:col-span-2">
+        <label class="text-sm font-medium">Status</label>
+        <select id="status" name="status"
+                class="mt-1 w-full rounded-xl border border-slate-200 px-4 py-3 bg-white focus:outline-none focus:ring-2 focus:ring-brand-600/30">
+          <option value="active" selected>Active</option>
+          <option value="disabled">Disabled</option>
+        </select>
+      </div>
+
+      <div class="md:col-span-2 flex flex-col sm:flex-row gap-2 pt-2">
+        <button type="button" id="btnReset"
+                class="w-full sm:w-auto rounded-xl border border-slate-200 px-4 py-3 font-semibold hover:bg-slate-50">
+          Reset
+        </button>
+
+        <button type="submit"
+                class="w-full sm:w-auto rounded-xl bg-brand-600 text-white px-4 py-3 font-semibold hover:bg-brand-700 transition">
+          Create Invigilator
+        </button>
+      </div>
+
+      <p class="md:col-span-2 text-xs text-slate-500 mt-1">
+        Backend note: store passwords hashed (bcrypt/argon2), not plain text.
+      </p>
+    </form>
+  </div>
+
+  <!-- Tips / Summary -->
+  <div class="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm">
+    <div class="text-sm font-semibold">Admin Notes</div>
+    <div class="text-sm text-slate-600 mt-2">
+      Only admins can create invigilators. Invigilators should not access admin pages.
+    </div>
+
+    <div class="mt-4 rounded-2xl border border-slate-200 bg-slate-50 p-4">
+      <div class="text-xs text-slate-500">Recommended Policy</div>
+      <ul class="mt-2 text-sm text-slate-700 space-y-1 list-disc pl-5">
+        <li>Force password change on first login (later).</li>
+        <li>Disable account if invigilator leaves.</li>
+        <li>Keep an audit trail (created_by + created_at).</li>
+      </ul>
+    </div>
+  </div>
+
+</div>
+
+<script>
+  const form = document.getElementById("invForm");
+  const badge = document.getElementById("statusBadge");
+  const btnReset = document.getElementById("btnReset");
+
+  const fullName = document.getElementById("fullName");
+  const email = document.getElementById("email");
+  const password = document.getElementById("password");
+  const confirm = document.getElementById("confirm");
+
+  const errName = document.getElementById("errName");
+  const errEmail = document.getElementById("errEmail");
+  const errPass = document.getElementById("errPass");
+  const errConfirm = document.getElementById("errConfirm");
+
+  function setBadge(type, text) {
+    badge.classList.remove("hidden");
+    badge.className = "px-3 py-2 rounded-full text-xs";
+    if (type === "ok") badge.classList.add("bg-emerald-50","text-emerald-700");
+    else if (type === "warn") badge.classList.add("bg-amber-50","text-amber-700");
+    else if (type === "bad") badge.classList.add("bg-rose-50","text-rose-700");
+    else badge.classList.add("bg-slate-100","text-slate-700");
+    badge.textContent = text;
+  }
+
+  function validate() {
+    let ok = true;
+
+    const nameOk = fullName.value.trim().length > 0;
+    errName.classList.toggle("hidden", nameOk);
+    ok = ok && nameOk;
+
+    const emailOk = email.value.trim().length > 0 && email.checkValidity();
+    errEmail.classList.toggle("hidden", emailOk);
+    ok = ok && emailOk;
+
+    const passOk = password.value.length >= 8;
+    errPass.classList.toggle("hidden", passOk);
+    ok = ok && passOk;
+
+    const confirmOk = confirm.value === password.value && confirm.value.length >= 8;
+    errConfirm.classList.toggle("hidden", confirmOk);
+    ok = ok && confirmOk;
+
+    return ok;
+  }
+
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    if (!validate()) {
+      setBadge("bad", "Fix the highlighted fields.");
+      return;
+    }
+
+    // FRONTEND-ONLY DEMO
+    const payload = Object.fromEntries(new FormData(form).entries());
+    console.log("Create invigilator (demo):", payload);
+    setBadge("ok", "Invigilator created (demo).");
+    alert("Frontend-only demo: Invigilator account created.");
+    form.reset();
+  });
+
+  btnReset.addEventListener("click", () => {
+    form.reset();
+    errName.classList.add("hidden");
+    errEmail.classList.add("hidden");
+    errPass.classList.add("hidden");
+    errConfirm.classList.add("hidden");
+    setBadge("neutral", "Form reset.");
+  });
+</script>
+
+{% endblock %}

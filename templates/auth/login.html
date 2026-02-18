@@ -1,0 +1,60 @@
+{% extends "layout_auth.html" %}
+{% block content %}
+
+<div class="bg-white border border-slate-200 rounded-2xl p-8 shadow-sm">
+  <div class="text-brand-600 font-extrabold tracking-wide text-xl">UPSA</div>
+  <div class="text-sm text-slate-600 mt-1">Exam Facial Verification System</div>
+
+  <form class="mt-6 space-y-4" method="POST" action="{{ url_for('login') }}">
+  <div>
+    <label class="text-sm font-medium">Email</label>
+    <input name="email" type="email" required
+           class="mt-1 w-full rounded-xl border border-slate-200 px-4 py-3 focus:outline-none focus:ring-2 focus:ring-brand-600/30"
+           placeholder="name@upsa.edu.gh">
+  </div>
+
+  <div>
+    <label class="text-sm font-medium">Password</label>
+    <input name="password" type="password" required
+           class="mt-1 w-full rounded-xl border border-slate-200 px-4 py-3 focus:outline-none focus:ring-2 focus:ring-brand-600/30"
+           placeholder="••••••••">
+  </div>
+
+  <div>
+    <label class="text-sm font-medium">Role</label>
+    <select name="role" required
+            class="mt-1 w-full rounded-xl border border-slate-200 px-4 py-3 bg-white focus:outline-none focus:ring-2 focus:ring-brand-600/30">
+      <option value="invigilator">Invigilator</option>
+      <option value="admin">Admin</option>
+    </select>
+  </div>
+
+  <button class="w-full rounded-xl bg-brand-600 text-white py-3 font-semibold hover:bg-brand-700 transition">
+    Sign in
+  </button>
+
+  <p class="text-xs text-slate-500">
+    Access is restricted to authorized examination personnel.
+  </p>
+</form>
+
+</div>
+
+<div class="hidden lg:block bg-white border border-slate-200 rounded-2xl p-8 shadow-sm">
+  <div class="text-sm font-semibold">Key Features</div>
+  <ul class="mt-3 text-sm text-slate-600 space-y-2 list-disc list-inside">
+    <li>Fast identity verification using facial authentication</li>
+    <li>Automatic attendance capture with timestamps</li>
+    <li>Reduced queues and manual paperwork</li>
+    <li>Audit-friendly logs for exam integrity</li>
+  </ul>
+
+  <div class="mt-6 rounded-2xl border border-slate-200 bg-slate-50 p-4">
+    <div class="text-xs text-slate-500">Note</div>
+    <div class="text-sm text-slate-700 mt-1">
+      This is a frontend-only demo. API integration comes next.
+    </div>
+  </div>
+</div>
+
+{% endblock %}
