@@ -19,8 +19,7 @@
       </div>
     </div>
 
-    <!-- IMPORTANT: add method/action later when backend is ready -->
-    <form id="studentForm" class="mt-5 grid md:grid-cols-2 gap-4" novalidate>
+    <form id="studentForm" class="mt-5 grid md:grid-cols-2 gap-4" method="POST" action="{{ url_for('web.register_student') }}" novalidate>
       <!-- Full name -->
       <div>
         <label class="text-sm font-medium">Full Name <span class="text-rose-600">*</span></label>
@@ -307,26 +306,25 @@
   }
 
   form.addEventListener("submit", (e) => {
-    e.preventDefault();
-
     if (!validateRequired()) {
+      e.preventDefault();
       setBadge("bad", "Please fill required fields.");
       return;
     }
 
-    // add captures JSON into hidden field (for future backend)
+    // add captures JSON into hidden field
     faceCapturesField.value = JSON.stringify(faceCaptures);
 
     // Recommend at least 2 captures
     if (faceCaptures.length < 2) {
-      setBadge("warn", "Saved (demo). Add 2+ captures for best results.");
-    } else {
-      setBadge("ok", "Saved (demo).");
+      if (!confirm("You have less than 2 face captures. Continue anyway?")) {
+        e.preventDefault();
+        return;
+      }
     }
 
-    // FRONTEND-ONLY: show what will be sent later
-    console.log("Student form data (demo):", Object.fromEntries(new FormData(form).entries()));
-    alert("Frontend-only demo: Student saved.");
+    // Form will submit normally to the backend
+    setBadge("ok", "Submitting...");
   });
 
   btnReset.addEventListener("click", () => {

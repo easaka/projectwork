@@ -587,34 +587,89 @@
   // ----------------------------
   // Verify button simulation (uses first visible registered row)
   // ----------------------------
-  btnVerify?.addEventListener("click", () => {
+  btnVerify?.addEventListener("click", async () => {
     if (paused) return;
 
-    const visible = Array.from(rows).find(r => r.style.display !== "none");
-    if (visible) {
-      const idx = visible.querySelector(".reg-index").textContent.trim();
-      const name = visible.querySelector(".reg-name").textContent.trim();
-      setResult({
-        name,
-        index: idx,
-        eligible: "Eligible",
-        method: "Face",
-        statusType: "ok",
-        statusText: "Verified • Registered",
-        canLog: true
-      });
+    if (!preview.src || preview.classList.contains("hidden")) {
+      alert("Please capture an image first.");
       return;
     }
 
-    setResult({
-      name: "—",
-      index: "—",
-      eligible: "Not Eligible",
-      method: "Face",
-      statusType: "bad",
-      statusText: "No Match / Unknown",
-      canLog: false
-    });
+    setStatus("neutral", "Verifying...");
+
+    try {
+      const sessionId = sessionSelect?.value;
+      if (!sessionId) {
+        setResult({
+          name: "—",
+          index: "—",
+          eligible: "Error",
+          method: "Face",
+          statusType: "bad",
+          statusText: "No session selected",
+          canLog: false
+        });
+        return;
+      }
+
+      // Send verification request to backend
+      const response = await fetch("{{ url_for('web.exam_session') }}", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          session_id: sessionId,
+          live_image: preview.src
+        })
+      });
+
+      const result = await response.json();
+
+      if (response.ok) {
+        // Check if student is in registered list
+        const studentId = result.attendance?.student_id;
+        const registeredStudent = Array.from(rows).find(r => {
+          const idx = r.querySelector(".reg-index")?.textContent?.trim();
+          return idx === studentId;
+        });
+
+        const eligible = registeredStudent ? "Eligible" : "Not Eligible";
+        const statusType = result.message.includes("recorded") ? "ok" : "bad";
+        const statusText = registeredStudent ? "Verified • Registered" : "Verified • Not Registered";
+
+        setResult({
+          name: registeredStudent ? registeredStudent.querySelector(".reg-name").textContent.trim() : "Unknown",
+          index: studentId || "—",
+          eligible: eligible,
+          method: "Face",
+          statusType: statusType,
+          statusText: statusText,
+          canLog: registeredStudent && result.message.includes("recorded")
+        });
+      } else {
+        setResult({
+          name: "—",
+          index: "—",
+          eligible: "Not Eligible",
+          method: "Face",
+          statusType: "bad",
+          statusText: result.error || "Verification failed",
+          canLog: false
+        });
+      }
+    } catch (error) {
+      console.error("Verification error:", error);
+      setResult({
+        name: "—",
+        index: "—",
+        eligible: "Error",
+        method: "Face",
+        statusType: "bad",
+        statusText: "Connection error",
+        canLog: false
+      });
+    }
   });
 
   btnLog?.addEventListener("click", () => {

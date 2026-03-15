@@ -149,6 +149,35 @@
         </header>
       {% endif %}
 
+      <!-- Flash messages -->
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+          <div class="mb-4 space-y-2">
+            {% for category, message in messages %}
+              <div class="flex items-start gap-3 p-4 rounded-xl border
+                          {% if category == 'error' %}
+                            bg-rose-50 border-rose-200 text-rose-900
+                          {% elif category == 'success' %}
+                            bg-emerald-50 border-emerald-200 text-emerald-900
+                          {% else %}
+                            bg-blue-50 border-blue-200 text-blue-900
+                          {% endif %}">
+                <div class="flex-shrink-0 mt-0.5">
+                  {% if category == 'error' %}
+                    ⚠
+                  {% elif category == 'success' %}
+                    ✓
+                  {% else %}
+                    ℹ
+                  {% endif %}
+                </div>
+                <div class="text-sm">{{ message }}</div>
+              </div>
+            {% endfor %}
+          </div>
+        {% endif %}
+      {% endwith %}
+
       <!-- ✅ ONLY ONE content block in the entire file -->
       <div class="{% if is_logged_in %}p-4 sm:p-6{% else %}min-h-screen flex items-center justify-center p-4{% endif %}">
         {% block content %}{% endblock %}
